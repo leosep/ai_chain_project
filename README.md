@@ -65,7 +65,7 @@ ai_chain_project/
 │   └── llm_client.py        Cliente real para OpenAI y Anthropic
 ├── tools/
 │   ├── calculator.py        Aritmética segura con AST
-│   ├── web_search.py        Búsqueda DuckDuckGo real (requests + lxml)
+│   ├── web_search.py        Búsqueda DuckDuckGo real (duckduckgo_search + caché)
 │   ├── file_tool.py         Guardado de archivos con restricción de ruta
 │   └── registry.py          Registro central de tools
 ├── mcp_stack/

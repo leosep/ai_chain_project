@@ -1,0 +1,16 @@
+La energía eólica convierte la energía cinética del viento en electricidad mediante
+aerogeneradores (turbinas eólicas). Un aerogenerador típico tiene tres aspas, una
+góndola que contiene el generador y un torre de entre 80 y 120 metros de altura.
+La capacidad instalada global superó los 900 GW en 2023, liderada por China, Estados
+Unidos, Alemania e India.
+
+Los parques eólicos pueden ser onshore (en tierra) u offshore (en el mar). La eólica
+offshore tiene vientos más constantes y fuertes, pero los costos de instalación y
+mantenimiento son más altos. El factor de capacidad típico de un parque eólico
+moderno onshore está entre 30% y 45%, mientras que offshore puede alcanzar 50-60%.
+
+Las principales ventajas son: cero emisiones durante operación, bajo costo nivelado
+(LCOE competitivo con gas y solar), y generación nocturna (complementa a la solar).
+Los principales desafíos son: impacto visual y sonoro, riesgo para aves y murciélagos,
+intermitencia (depende del viento), y la dificultad de reciclaje de las aspas
+(fabricadas con materiales compuestos).

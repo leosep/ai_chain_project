@@ -1,55 +1,47 @@
 import time
-import requests
-from lxml import html as lxml_html
+import hashlib
+from duckduckgo_search import DDGS
 from config import WEB_SEARCH_DELAY, WEB_SEARCH_MAX_RESULTS
 
 _LAST_CALL = 0.0
+_CACHE: dict[str, tuple[float, str]] = {}
+_CACHE_TTL = 120
+
+
+def _cache_key(query: str) -> str:
+    return hashlib.md5(query.lower().encode()).hexdigest()
 
 
 def web_search(query: str) -> str:
     global _LAST_CALL
+
+    key = _cache_key(query)
+    cached = _CACHE.get(key)
+    if cached and (time.time() - cached[0]) < _CACHE_TTL:
+        return cached[1]
+
+    elapsed = time.time() - _LAST_CALL
+    if elapsed < WEB_SEARCH_DELAY:
+        time.sleep(WEB_SEARCH_DELAY - elapsed)
+
     try:
-        elapsed = time.time() - _LAST_CALL
-        if elapsed < WEB_SEARCH_DELAY:
-            time.sleep(WEB_SEARCH_DELAY - elapsed)
-
-        resp = requests.post(
-            "https://html.duckduckgo.com/html/",
-            data={"q": query},
-            headers={
-                "User-Agent": (
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                    "AppleWebKit/537.36 (KHTML, like Gecko) "
-                    "Chrome/120.0.0.0 Safari/537.36"
-                ),
-                "Accept": "text/html,application/xhtml+xml",
-                "Accept-Language": "es-ES,es;q=0.9",
-            },
-            timeout=15,
-        )
+        results = list(DDGS().text(query, max_results=WEB_SEARCH_MAX_RESULTS))
         _LAST_CALL = time.time()
-        resp.raise_for_status()
 
-        if "challenge" in resp.text.lower() or resp.headers.get("content-length", "0") == "0":
-            return "Búsqueda web: límite temporal alcanzado. Intenta de nuevo más tarde."
-
-        tree = lxml_html.fromstring(resp.content)
-
-        results = tree.xpath("//h2[contains(@class, 'result__title')]/a")
         if not results:
-            return "No se encontraron resultados para la consulta."
-
-        snippets = tree.xpath("//a[contains(@class, 'result__snippet')]")
+            msg = "No se encontraron resultados para la consulta."
+            _CACHE[key] = (time.time(), msg)
+            return msg
 
         lines = []
-        for i, a in enumerate(results[:WEB_SEARCH_MAX_RESULTS]):
-            title = a.text_content().strip()
-            url = a.get("href", "")
-            snippet = snippets[i].text_content().strip() if i < len(snippets) else ""
+        for r in results:
+            title = r.get("title", "")
+            url = r.get("href", "")
+            snippet = r.get("body", "")
             lines.append(f"- {title}: {url}\n  {snippet}")
-        return "Resultados de búsqueda web:\n" + "\n".join(lines)
-    except requests.exceptions.HTTPError:
-        return f"Error en la búsqueda web (HTTP {resp.status_code})"
+        msg = "Resultados de búsqueda web:\n" + "\n".join(lines)
+        _CACHE[key] = (time.time(), msg)
+        return msg
     except Exception as e:
         return f"Error en la búsqueda web: {e}"
 

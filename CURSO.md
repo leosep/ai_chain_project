@@ -125,7 +125,7 @@ Tools incluidas en este proyecto:
 | Tool          | Qué hace                                          | Por qué existe en el proyecto |
 |---------------|----------------------------------------------------|--------------------------------|
 | `calculator`  | Evalúa expresiones aritméticas de forma segura (sin `eval()` a secas) | Los LLMs fallan en aritmética; delegar a código determinista es más confiable |
-| `web_search`  | Búsqueda web real (DuckDuckGo HTML scraping con `requests` + `lxml`) | Ilustra cómo se conecta información externa actualizada sin depender de APIs de pago |
+| `web_search`  | Búsqueda web real (DuckDuckGo con `duckduckgo_search` + caché de consultas) | Ilustra cómo se conecta información externa actualizada sin depender de APIs de pago |
 | `save_report` | Guarda texto en `data/outputs/`, restringido a esa carpeta | Ilustra una tool que **actúa** (efecto secundario), no solo lee — y por eso necesita más guardrails |
 | `rag_search`  | Ver eslabón 5 (RAG) | — |
 
@@ -416,7 +416,7 @@ Usuario escribe un objetivo
         │
         ├─ ¿Aplica alguna Skill? -> el LLM selecciona y se cargan sus instrucciones (Nivel 2)
         ├─ ¿Necesita contexto interno? -> tool `rag_search` (RAG con embeddings reales OpenAI)
-        ├─ ¿Necesita info externa?     -> tool `web_search` (DuckDuckGo real)
+        ├─ ¿Necesita info externa?     -> tool `web_search` (DuckDuckGo real con caché)
         ├─ ¿Necesita calcular algo?    -> tool `calculator`
         ├─ ¿Necesita algo del servidor MCP? -> tools `mcp_*` (protocolo MCP real)
         ├─ [Guardrail de tool call] antes de ejecutar cada una
