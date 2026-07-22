@@ -1,0 +1,18 @@
+Un agente de inteligencia artificial es un sistema que usa un modelo de lenguaje
+como "cerebro" dentro de un bucle (loop) de percepción-decisión-acción: recibe
+un objetivo, decide si necesita usar una herramienta (tool), ejecuta esa
+herramienta, observa el resultado, y repite hasta cumplir el objetivo o llegar
+a un límite de pasos.
+
+El protocolo MCP (Model Context Protocol) estandariza cómo un modelo se conecta
+a fuentes de datos y herramientas externas, de forma similar a como USB-C
+estandarizó la conexión física de dispositivos: en vez de escribir una
+integración distinta para cada combinación de modelo y herramienta, se define
+una interfaz común (servidores MCP que exponen tools, recursos y prompts, y
+clientes MCP que los consumen).
+
+Las "skills" son paquetes de instrucciones y contexto reutilizable (documentos
+tipo SKILL.md) que un agente carga solo cuando son relevantes para la tarea
+actual, en vez de meter todo el conocimiento posible en el prompt del sistema
+desde el inicio. Esto se conoce como "progressive disclosure": revelar
+información gradualmente, solo cuando hace falta.

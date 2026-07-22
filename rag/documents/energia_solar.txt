@@ -1,0 +1,12 @@
+La energía solar fotovoltaica convierte la luz del sol directamente en electricidad
+mediante celdas semiconductoras. Desde 2015, el costo por watt instalado ha caído
+más de un 80%, lo que la convirtió en una de las fuentes de energía más baratas
+del mundo en muchas regiones. Los principales retos actuales son el almacenamiento
+en baterías, la intermitencia (no genera de noche) y la necesidad de modernizar
+las redes eléctricas para integrar generación distribuida.
+
+En instalaciones residenciales, un sistema solar típico se compone de paneles,
+un inversor (que convierte corriente continua a corriente alterna), un sistema
+de montaje, y opcionalmente baterías para almacenar excedentes. El retorno de
+inversión suele estar entre 4 y 8 años dependiendo del país y los incentivos
+fiscales disponibles.
