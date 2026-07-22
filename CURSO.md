@@ -54,7 +54,7 @@ ai_chain_project/
 │   └── llm_client.py        # Cliente real a OpenAI o Anthropic
 ├── tools/
 │   ├── calculator.py        # Tool local: aritmética segura
-│   ├── web_search.py        # Tool local: búsqueda web real (DuckDuckGo HTML scraping)
+│   ├── web_search.py        # Tool local: búsqueda web real (DuckDuckGo con duckduckgo_search + caché)
 │   ├── file_tool.py         # Tool local: guardar archivos
 │   └── registry.py          # Registro central de tools locales
 ├── mcp_stack/
@@ -219,8 +219,10 @@ similitud coseno usando `numpy`. **El patrón matemático es idéntico** al
 que usarías con cualquier base vectorial (Pinecone, Weaviate, pgvector,
 Chroma); lo único que cambia es quién hace la búsqueda.
 
-Los documentos de ejemplo viven en `rag/documents/*.txt` (uno sobre
-energía solar, otro sobre agentes de IA). `rag_search(query)` es la
+Los documentos de ejemplo viven en `rag/documents/*.txt` (energía solar,
+energía eólica, agentes de IA). Puedes agregar cualquier tema — solo crea
+un nuevo `.txt` y el RAG lo indexa automáticamente al iniciar.
+`rag_search(query)` es la
 función-tool que el agente llama para recuperar contexto relevante — se
 registra igual que cualquier otra tool en `tools/registry.py`.
 
@@ -483,6 +485,7 @@ python -m mcp_stack.client
 
 ```bash
 python -c "from rag.vector_store import rag_search; print(rag_search('costos de paneles solares'))"
+python -c "from rag.vector_store import rag_search; print(rag_search('capacidad eólica instalada'))"
 ```
 
 Para cualquier comando, asegúrate de tener `OPENAI_API_KEY` definida (el RAG
