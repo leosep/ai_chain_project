@@ -8,3 +8,4 @@ data/memory.sqlite3
 logs/*.jsonl
 .venv/
 venv/
+*.pdf
