@@ -71,10 +71,10 @@ BANNED_WORDS = json.loads(
 MCP_TOOL_PREFIX = os.getenv("MCP_TOOL_PREFIX", "mcp_")
 
 # --- Web Search ---
-WEB_SEARCH_DELAY = float(os.getenv("WEB_SEARCH_DELAY", "2.0"))
+WEB_SEARCH_DELAY = float(os.getenv("WEB_SEARCH_DELAY", "5.0"))
 WEB_SEARCH_MAX_RESULTS = int(os.getenv("WEB_SEARCH_MAX_RESULTS", "5"))
 
 # --- RAG ---
 RAG_TOP_K = int(os.getenv("RAG_TOP_K", "2"))
-RAG_MIN_SCORE = float(os.getenv("RAG_MIN_SCORE", "0.0"))
+RAG_MIN_SCORE = float(os.getenv("RAG_MIN_SCORE", "0.3"))
 RAG_SNIPPET_MAX_CHARS = int(os.getenv("RAG_SNIPPET_MAX_CHARS", "280"))

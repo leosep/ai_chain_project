@@ -125,7 +125,7 @@ Tools incluidas en este proyecto:
 | Tool          | Qué hace                                          | Por qué existe en el proyecto |
 |---------------|----------------------------------------------------|--------------------------------|
 | `calculator`  | Evalúa expresiones aritméticas de forma segura (sin `eval()` a secas) | Los LLMs fallan en aritmética; delegar a código determinista es más confiable |
-| `web_search`  | Búsqueda web real (DuckDuckGo con `duckduckgo_search` + caché de consultas) | Ilustra cómo se conecta información externa actualizada sin depender de APIs de pago |
+| `web_search`  | Búsqueda web real (DuckDuckGo con `duckduckgo_search`, caché de 5 min, circuit breaker ante rate limit y 3 reintentos con backoff) | Ilustra cómo se conecta información externa actualizada sin depender de APIs de pago |
 | `save_report` | Guarda texto en `data/outputs/`, restringido a esa carpeta | Ilustra una tool que **actúa** (efecto secundario), no solo lee — y por eso necesita más guardrails |
 | `rag_search`  | Ver eslabón 5 (RAG) | — |
 
@@ -231,7 +231,7 @@ Puedes configurar el RAG con variables de entorno:
 | Variable | Default | Descripción |
 |---|---|---|
 | `RAG_TOP_K` | `2` | Número de fragmentos a recuperar |
-| `RAG_MIN_SCORE` | `0.0` | Umbral mínimo de similitud (0.0 = sin filtro) |
+| `RAG_MIN_SCORE` | `0.3` | Umbral mínimo de similitud (filtra resultados irrelevantes) |
 | `RAG_SNIPPET_MAX_CHARS` | `2000` | Caracteres máximos por fragmento |
 
 ---

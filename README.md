@@ -45,8 +45,8 @@ export AI_PROVIDER=anthropic   # "anthropic" | "openai" | "auto" (default)
 | `ANTHROPIC_MODEL` | `claude-sonnet-4-20250514` | Modelo de Anthropic |
 | `MAX_AGENT_STEPS` | `6` | Límite del loop del agente |
 | `RAG_TOP_K` | `2` | Fragmentos a recuperar |
-| `RAG_MIN_SCORE` | `0.0` | Umbral mínimo de similitud |
-| `WEB_SEARCH_DELAY` | `2.0` | Segundos entre búsquedas |
+| `RAG_MIN_SCORE` | `0.3` | Umbral mínimo de similitud (filtra ruido) |
+| `WEB_SEARCH_DELAY` | `5.0` | Segundos entre búsquedas + jitter aleatorio |
 | `MCP_TOOL_PREFIX` | `mcp_` | Prefijo para tools MCP |
 
 ## Estructura
