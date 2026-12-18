@@ -19,6 +19,8 @@ agentes serio:
 
 import sqlite3
 import time
+from contextlib import contextmanager
+
 from config import MEMORY_DB_PATH
 
 
@@ -45,40 +47,43 @@ class LongTermMemory:
         self.db_path = db_path
         self._init_db()
 
-    def _init_db(self):
+    @contextmanager
+    def _connect(self):
+        """Confirma la transacción y cierra la conexión siempre, también si hay error."""
         con = sqlite3.connect(self.db_path)
-        con.execute(
-            """
-            CREATE TABLE IF NOT EXISTS memory (
-                key TEXT PRIMARY KEY,
-                value TEXT NOT NULL,
-                updated_at REAL NOT NULL
+        try:
+            with con:
+                yield con
+        finally:
+            con.close()
+
+    def _init_db(self):
+        with self._connect() as con:
+            con.execute(
+                """
+                CREATE TABLE IF NOT EXISTS memory (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL,
+                    updated_at REAL NOT NULL
+                )
+                """
             )
-            """
-        )
-        con.commit()
-        con.close()
 
     def save(self, key: str, value: str):
-        con = sqlite3.connect(self.db_path)
-        con.execute(
-            "INSERT INTO memory (key, value, updated_at) VALUES (?, ?, ?) "
-            "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
-            (key, value, time.time()),
-        )
-        con.commit()
-        con.close()
+        with self._connect() as con:
+            con.execute(
+                "INSERT INTO memory (key, value, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+                (key, value, time.time()),
+            )
 
     def get(self, key: str):
-        con = sqlite3.connect(self.db_path)
-        cur = con.execute("SELECT value FROM memory WHERE key = ?", (key,))
-        row = cur.fetchone()
-        con.close()
+        with self._connect() as con:
+            row = con.execute("SELECT value FROM memory WHERE key = ?", (key,)).fetchone()
         return row[0] if row else None
 
     def all_items(self):
-        con = sqlite3.connect(self.db_path)
-        cur = con.execute("SELECT key, value, updated_at FROM memory ORDER BY updated_at DESC")
-        rows = cur.fetchall()
-        con.close()
-        return rows
+        with self._connect() as con:
+            return con.execute(
+                "SELECT key, value, updated_at FROM memory ORDER BY updated_at DESC"
+            ).fetchall()

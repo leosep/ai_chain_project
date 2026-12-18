@@ -54,7 +54,7 @@ ai_chain_project/
 │   └── llm_client.py        # Cliente real a OpenAI o Anthropic
 ├── tools/
 │   ├── calculator.py        # Tool local: aritmética segura
-│   ├── web_search.py        # Tool local: búsqueda web real (DuckDuckGo con duckduckgo_search + caché)
+│   ├── web_search.py        # Tool local: búsqueda web real (DuckDuckGo con ddgs + caché)
 │   ├── file_tool.py         # Tool local: guardar archivos
 │   └── registry.py          # Registro central de tools locales
 ├── mcp_stack/
@@ -68,6 +68,7 @@ ai_chain_project/
 │   └── data_analysis/SKILL.md
 ├── data/                    # Memoria persistente (SQLite) + reportes generados
 ├── logs/                    # Trazas de ejecución (trace.jsonl)
+├── tests/                   # Pruebas sin API key (unittest + servidor local que imita las APIs)
 └── requirements.txt
 ```
 
@@ -82,8 +83,9 @@ turno: **responder texto** o **pedir usar una herramienta** (esto se
 llama *tool use* o *function calling*). Ese segundo punto es lo que
 convierte a un chatbot en un agente.
 
-El proyecto requiere una API key real (OpenAI o Anthropic). Sin ella,
-el sistema muestra un error y se detiene — no hay modo simulación.
+El proyecto requiere una API key real (OpenAI o Anthropic), en el entorno
+o en un archivo `.env` (copia `.env.example`). Sin ella, el sistema
+muestra un error y se detiene — no hay modo simulación.
 Puedes elegir el proveedor con la variable `AI_PROVIDER`:
 
 - **Anthropic**: define `ANTHROPIC_API_KEY`, usa la API de Mensajes de
@@ -125,8 +127,8 @@ Tools incluidas en este proyecto:
 | Tool          | Qué hace                                          | Por qué existe en el proyecto |
 |---------------|----------------------------------------------------|--------------------------------|
 | `calculator`  | Evalúa expresiones aritméticas de forma segura (sin `eval()` a secas) | Los LLMs fallan en aritmética; delegar a código determinista es más confiable |
-| `web_search`  | Búsqueda web real (DuckDuckGo con `duckduckgo_search`, caché de 5 min, circuit breaker ante rate limit y 3 reintentos con backoff) | Ilustra cómo se conecta información externa actualizada sin depender de APIs de pago |
-| `save_report` | Guarda texto en `data/outputs/`, restringido a esa carpeta | Ilustra una tool que **actúa** (efecto secundario), no solo lee — y por eso necesita más guardrails |
+| `web_search`  | Búsqueda web real (DuckDuckGo con `ddgs`, caché de 5 min, circuit breaker ante rate limit y 3 reintentos con backoff) | Ilustra cómo se conecta información externa actualizada sin depender de APIs de pago |
+| `save_report` | Guarda texto en `data/outputs/`, restringido a esa carpeta y con nombres de archivo saneados | Ilustra una tool que **actúa** (efecto secundario), no solo lee — y por eso necesita más guardrails |
 | `rag_search`  | Ver eslabón 5 (RAG) | — |
 
 **Idea clave:** una tool "peligrosa" (como escribir archivos) siempre
@@ -195,6 +197,9 @@ agente, `calculator` (local, vive en el mismo proceso) y
 `mcp_get_system_info` (remota, vive en otro proceso, hablando MCP) se
 ven exactamente igual. Esa transparencia es la gracia de MCP.
 
+Si el servidor MCP no arranca o no responde en `MCP_TIMEOUT` segundos,
+el agente avisa y sigue trabajando solo con las tools locales.
+
 ---
 
 ## 5. Eslabón 4: RAG (Retrieval-Augmented Generation) — `rag/`
@@ -220,8 +225,11 @@ que usarías con cualquier base vectorial (Pinecone, Weaviate, pgvector,
 Chroma); lo único que cambia es quién hace la búsqueda.
 
 Los documentos de ejemplo viven en `rag/documents/*.txt` (energía solar,
-energía eólica, agentes de IA). Puedes agregar cualquier tema — solo crea
+energía eólica, agentes de IA). Los párrafos de más de 2000 caracteres
+se parten en fragmentos. Puedes agregar cualquier tema — solo crea
 un nuevo `.txt` y el RAG lo indexa automáticamente al iniciar.
+Los embeddings necesitan `OPENAI_API_KEY`: sin ella, `rag_search` responde
+que la base documental no está disponible y el agente sigue con otras fuentes.
 `rag_search(query)` es la
 función-tool que el agente llama para recuperar contexto relevante — se
 registra igual que cualquier otra tool en `tools/registry.py`.
@@ -231,7 +239,7 @@ Puedes configurar el RAG con variables de entorno:
 | Variable | Default | Descripción |
 |---|---|---|
 | `RAG_TOP_K` | `2` | Número de fragmentos a recuperar |
-| `RAG_MIN_SCORE` | `0.3` | Umbral mínimo de similitud (filtra resultados irrelevantes) |
+| `RAG_MIN_SCORE` | `0.3` | Umbral mínimo de similitud, aplicado a cada fragmento |
 | `RAG_SNIPPET_MAX_CHARS` | `2000` | Caracteres máximos por fragmento |
 
 ---
@@ -258,6 +266,11 @@ evitar loops infinitos: si el modelo se queda pidiendo tools sin nunca
 llegar a una respuesta final, el sistema se detiene igual, con un
 mensaje explícito — esto es un guardrail más, contra fallas del propio
 modelo, no solo contra el usuario.
+
+Si una tool falla (argumentos inválidos, error de red, excepción), el
+agente no se cae: le devuelve el error al modelo como resultado de la
+tool, marcado con `is_error`, para que corrija los argumentos o siga
+por otro camino.
 
 ---
 
@@ -328,7 +341,8 @@ un prompt gigante, dividimos el trabajo en **roles**, como un equipo:
 - **PLANNER**: no ejecuta tools, no responde la tarea. Su único trabajo
   es leer el objetivo del usuario y devolver una lista corta de 2 a 4
   sub-tareas concretas y ordenadas (en formato JSON). Si el LLM devuelve
-  JSON inválido, el sistema lanza un error — no hay plan por defecto.
+  JSON inválido, lo reintenta una vez y luego lanza un error — no hay
+  plan por defecto.
 
 - **WORKER** (el `Agent` del eslabón 5): ejecuta **una** sub-tarea a la
   vez, con acceso completo a tools, skills, RAG y MCP.
@@ -353,11 +367,11 @@ Ve `main.py` para ver cómo el Planner y el Critic envuelven al Worker.
 Un sistema que puede llamar herramientas y escribir archivos por sí
 solo necesita límites explícitos, en al menos tres puntos:
 
-1. **Entrada** (`validate_input`): ¿el texto del usuario tiene sentido?
+1. **Entrada** (`validate_input`, antes del planner y de cada subtarea): ¿el texto del usuario tiene sentido?
    ¿no contiene contenido prohibido? ¿no es absurdamente largo?
 2. **Tool calls** (`validate_tool_call`): antes de EJECUTAR cualquier
    tool que el modelo pidió, ¿existe esa tool? ¿vienen todos los
-   argumentos requeridos? Esto evita que un error de parsing del modelo
+   argumentos requeridos, con el tipo que dice su JSON Schema? Esto evita que un error de parsing del modelo
    dispare una función con datos incompletos o basura.
 3. **Salida** (`validate_output`): ¿la respuesta final tiene contenido?
    ¿no excede un largo máximo? ¿no contiene contenido prohibido?
@@ -374,8 +388,8 @@ Puedes configurar los guardrails con variables de entorno:
 | Variable | Default | Descripción |
 |---|---|---|
 | `MAX_INPUT_CHARS` | `4000` | Máximo de caracteres en la entrada |
-| `MAX_OUTPUT_CHARS` | `8000` | Máximo de caracteres en la salida |
-| `BANNED_WORDS` | `""` | Palabras prohibidas separadas por coma |
+| `MAX_OUTPUT_CHARS` | `8000` | Máximo de caracteres en la salida (lo que exceda se recorta) |
+| `BANNED_WORDS` | `contraseña_secreta,tarjeta_de_credito_falsa` | Palabras prohibidas, separadas por coma o como lista JSON |
 
 ---
 
@@ -475,13 +489,20 @@ forzar un proveedor:
 export AI_PROVIDER=openai   # "anthropic" | "openai" | "auto" (default)
 ```
 
-### 13.4 Probar el servidor/cliente MCP de forma aislada
+### 13.4 Correr las pruebas
+
+```bash
+python -m unittest discover tests   # sin API key ni internet
+python qa_test_final.py             # contra las APIs reales (requiere OPENAI_API_KEY)
+```
+
+### 13.5 Probar el servidor/cliente MCP de forma aislada
 
 ```bash
 python -m mcp_stack.client
 ```
 
-### 13.5 Probar el RAG de forma aislada
+### 13.6 Probar el RAG de forma aislada
 
 ```bash
 python -c "from rag.vector_store import rag_search; print(rag_search('costos de paneles solares'))"

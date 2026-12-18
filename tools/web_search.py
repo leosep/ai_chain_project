@@ -1,69 +1,86 @@
-import time
 import random
-import hashlib
-from duckduckgo_search import DDGS
+import time
+
+try:
+    from ddgs import DDGS
+except ImportError:  # nombre anterior del mismo paquete, ya sin mantenimiento
+    from duckduckgo_search import DDGS
+
 from config import WEB_SEARCH_DELAY, WEB_SEARCH_MAX_RESULTS
 
-_LAST_CALL = 0.0
 _CACHE: dict[str, tuple[float, str]] = {}
 _CACHE_TTL = 300
-_RATE_LIMITED_UNTIL = 0.0
+_RATE_LIMIT_PAUSE = 60
 _MAX_RETRIES = 3
+_NO_RESULTS = "No se encontraron resultados para la consulta."
+
+# Usamos time.monotonic(): un cambio de hora del sistema no altera las esperas.
+_last_call = float("-inf")
+_rate_limited_until = float("-inf")
 
 
-def _cache_key(query: str) -> str:
-    return hashlib.md5(query.lower().encode()).hexdigest()
+def _cache_get(key: str) -> str | None:
+    now = time.monotonic()
+    for old_key in [k for k, (ts, _) in _CACHE.items() if now - ts >= _CACHE_TTL]:
+        del _CACHE[old_key]
+    cached = _CACHE.get(key)
+    return cached[1] if cached else None
+
+
+def _is_rate_limit(error: Exception) -> bool:
+    text = str(error).lower()
+    return type(error).__name__ == "RatelimitException" or "ratelimit" in text or "429" in text
+
+
+def _format_results(results: list[dict]) -> str:
+    if not results:
+        return _NO_RESULTS
+    lines = [f"- {r.get('title', '')}: {r.get('href', '')}\n  {r.get('body', '')}" for r in results]
+    return "Resultados de búsqueda web:\n" + "\n".join(lines)
 
 
 def web_search(query: str) -> str:
-    global _LAST_CALL, _RATE_LIMITED_UNTIL
+    global _last_call, _rate_limited_until
 
-    now = time.time()
-    if now < _RATE_LIMITED_UNTIL:
-        remaining = int(_RATE_LIMITED_UNTIL - now)
-        return f"Búsqueda web: rate limit activo. Espera {remaining}s e intenta de nuevo."
+    query = query.strip()
+    if not query:
+        return "Error en la búsqueda web: la consulta está vacía."
 
-    key = _cache_key(query)
-    cached = _CACHE.get(key)
-    if cached and (now - cached[0]) < _CACHE_TTL:
-        return cached[1]
+    # La caché va primero: sigue siendo útil aunque el rate limit esté activo.
+    key = query.lower()
+    cached = _cache_get(key)
+    if cached is not None:
+        return cached
+
+    remaining = _rate_limited_until - time.monotonic()
+    if remaining > 0:
+        return (f"Búsqueda web no disponible por límite de tasa durante {int(remaining) + 1}s. "
+                "No reintentes ahora: continúa con otras fuentes.")
 
     for attempt in range(_MAX_RETRIES):
-        elapsed = time.time() - _LAST_CALL
         min_delay = WEB_SEARCH_DELAY + random.uniform(0, 2)
-        if elapsed < min_delay:
-            time.sleep(min_delay - elapsed)
+        wait = min_delay - (time.monotonic() - _last_call)
+        if wait > 0:
+            time.sleep(wait)
+        _last_call = time.monotonic()
 
         try:
-            results = list(DDGS().text(query, max_results=WEB_SEARCH_MAX_RESULTS))
-            _LAST_CALL = time.time()
-
-            if not results:
-                msg = "No se encontraron resultados para la consulta."
-                _CACHE[key] = (time.time(), msg)
-                return msg
-
-            lines = []
-            for r in results:
-                title = r.get("title", "")
-                url = r.get("href", "")
-                snippet = r.get("body", "")
-                lines.append(f"- {title}: {url}\n  {snippet}")
-            msg = "Resultados de búsqueda web:\n" + "\n".join(lines)
-            _CACHE[key] = (time.time(), msg)
-            return msg
+            msg = _format_results(list(DDGS().text(query, max_results=WEB_SEARCH_MAX_RESULTS)))
         except Exception as e:
-            _LAST_CALL = time.time()
-            err_str = str(e)
-            if "202 Ratelimit" in err_str:
-                _RATE_LIMITED_UNTIL = time.time() + 60
-                return f"Búsqueda web: límite de tasa alcanzado. Espera 60s e intenta de nuevo."
-            if attempt < _MAX_RETRIES - 1:
+            if "no results" in str(e).lower():  # ddgs lo informa como excepción
+                msg = _NO_RESULTS
+            elif _is_rate_limit(e):
+                _rate_limited_until = time.monotonic() + _RATE_LIMIT_PAUSE
+                return (f"Búsqueda web: límite de tasa alcanzado ({_RATE_LIMIT_PAUSE}s). "
+                        "No reintentes ahora: continúa con otras fuentes.")
+            elif attempt < _MAX_RETRIES - 1:
                 time.sleep(2 ** attempt)
                 continue
-            return f"Error en la búsqueda web: {e}"
+            else:
+                return f"Error en la búsqueda web tras {_MAX_RETRIES} intentos: {e}"
 
-    return "Error en la búsqueda web: máximo de reintentos agotado."
+        _CACHE[key] = (time.monotonic(), msg)
+        return msg
 
 
 SCHEMA = {

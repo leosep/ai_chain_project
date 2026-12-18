@@ -34,7 +34,7 @@ from core.llm_client import LLMClient
 
 
 def _parse_front_matter(text: str) -> dict:
-    match = re.match(r"^---\n(.*?)\n---\n(.*)$", text, re.DOTALL)
+    match = re.match(r"^---[ \t]*\n(.*?)\n---[ \t]*(?:\n(.*))?$", text, re.DOTALL)
     if not match:
         return {"name": "", "description": "", "body": text}
     front, body = match.groups()
@@ -42,20 +42,22 @@ def _parse_front_matter(text: str) -> dict:
     for line in front.splitlines():
         if ":" in line:
             key, _, val = line.partition(":")
-            meta[key.strip()] = val.strip()
-    meta["body"] = body.strip()
+            meta[key.strip()] = val.strip().strip("\"'")
+    meta["body"] = (body or "").strip()
     return meta
 
 
 def discover_skills() -> list[dict]:
     """Nivel 1: metadata liviana de todas las skills disponibles."""
+    if not SKILLS_DIR.is_dir():
+        return []
     skills = []
     for skill_dir in sorted(SKILLS_DIR.iterdir()):
         skill_file = skill_dir / "SKILL.md"
         if skill_file.exists():
-            meta = _parse_front_matter(skill_file.read_text(encoding="utf-8"))
+            meta = _parse_front_matter(skill_file.read_text(encoding="utf-8-sig"))
             skills.append({
-                "name": meta.get("name", skill_dir.name),
+                "name": meta.get("name") or skill_dir.name,
                 "description": meta.get("description", ""),
                 "path": skill_file,
             })
@@ -66,7 +68,7 @@ def load_skill_body(skill_name: str) -> str | None:
     """Nivel 2: carga el contenido completo de una skill específica."""
     for skill in discover_skills():
         if skill["name"] == skill_name:
-            full = _parse_front_matter(skill["path"].read_text(encoding="utf-8"))
+            full = _parse_front_matter(skill["path"].read_text(encoding="utf-8-sig"))
             return full["body"]
     return None
 
@@ -93,9 +95,12 @@ def select_relevant_skills(user_text: str) -> list[str]:
         tools=None,
     )
     text = (response["text"] or "").strip()
-    if not text or text.upper() == "NINGUNA":
+    if not text or text.upper().startswith("NINGUNA"):
         return []
 
-    selected = [line.strip() for line in text.splitlines() if line.strip()]
-    valid_names = {s["name"] for s in skills}
-    return [name for name in selected if name in valid_names]
+    # Buscamos cada nombre como palabra completa: el modelo suele añadir viñetas,
+    # comillas o comas aunque se le pida solo el nombre.
+    return [
+        s["name"] for s in skills
+        if re.search(rf"(?<![\w-]){re.escape(s['name'])}(?![\w-])", text)
+    ]

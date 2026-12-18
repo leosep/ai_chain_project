@@ -15,17 +15,29 @@ import os
 import re
 import subprocess
 import sys
-import time
-import traceback
+import tempfile
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent
 PYTHON = sys.executable
-_api_key = os.environ.get("OPENAI_API_KEY", "")
-ENV_WITH_KEY = {**os.environ, "OPENAI_API_KEY": _api_key, "PYTHONPATH": str(PROJECT_DIR)}
-ENV_NO_KEY = {**os.environ, "PYTHONPATH": str(PROJECT_DIR)}
-if "OPENAI_API_KEY" in ENV_NO_KEY:
-    del ENV_NO_KEY["OPENAI_API_KEY"]
+API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
+if not API_KEY:
+    sys.exit("Define OPENAI_API_KEY para correr este QA real. "
+             "Las pruebas sin API key son: python -m unittest discover tests")
+
+# Todo se escribe en una carpeta temporal: el QA nunca toca tus reportes, logs ni memoria.
+_tmp_dir = tempfile.TemporaryDirectory(prefix="ai_chain_qa_", ignore_cleanup_errors=True)
+os.environ.update({
+    "AI_PROVIDER": "openai",
+    "AI_CHAIN_MODEL": "gpt-4o",
+    "AI_CHAIN_DATA_DIR": str(Path(_tmp_dir.name) / "data"),
+    "AI_CHAIN_LOGS_DIR": str(Path(_tmp_dir.name) / "logs"),
+    "PYTHONIOENCODING": "utf-8",
+    "PYTHONPATH": str(PROJECT_DIR),
+})
+ENV_WITH_KEY = {**os.environ, "OPENAI_API_KEY": API_KEY}
+# Vacías en vez de borradas, para que tampoco se carguen desde .env
+ENV_NO_KEY = {**os.environ, "OPENAI_API_KEY": "", "ANTHROPIC_API_KEY": ""}
 
 passed = 0
 failed = 0
@@ -37,7 +49,7 @@ def run_subprocess(cmd, cwd=None, env=None, timeout=90):
     try:
         p = subprocess.run(
             [PYTHON, *cmd] if isinstance(cmd, (list, tuple)) else cmd,
-            capture_output=True, text=True, cwd=cwd or PROJECT_DIR,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=cwd or PROJECT_DIR,
             env=env or os.environ, timeout=timeout,
         )
         return p.returncode, p.stdout, p.stderr
@@ -65,15 +77,6 @@ def section(title):
     print(f"\n{'=' * 70}")
     print(f"  {title}")
     print(f"{'=' * 70}")
-
-
-# =====================================================================
-#  SETUP: Clean outputs and logs before testing
-# =====================================================================
-for f in (PROJECT_DIR / "data" / "outputs").glob("*"):
-    f.unlink(missing_ok=True)
-for f in (PROJECT_DIR / "logs").glob("*.jsonl"):
-    f.unlink(missing_ok=True)
 
 
 # =====================================================================
@@ -196,7 +199,7 @@ from tools.web_search import web_search
 
 r = web_search("energia solar")
 test("web_search('energia solar') returns real result",
-     bool(r) and "Error" not in r.upper(),
+     r.startswith("Resultados de búsqueda web"),
      f"got={r[:200]}")
 
 r2 = web_search("")
@@ -220,7 +223,7 @@ test("File physically exists",
      (OUTPUT_DIR / "test_report.md").exists(),
      f"path={OUTPUT_DIR / 'test_report.md'}")
 
-content = (OUTPUT_DIR / "test_report.md").read_text()
+content = (OUTPUT_DIR / "test_report.md").read_text(encoding="utf-8")
 test("File content is correct",
      "Test Report" in content and "Solar energy" in content,
      f"got={content}")
@@ -413,7 +416,7 @@ test("_try_parse_json with text+JSON", r == ["x", "y"], f"got={r}")
 
 r = P._try_parse_json('{"a":1}{"subtasks": ["z"]}')
 test("_try_parse_json with multiple JSON objects (first valid wins)",
-     r == ["z"] or True,  # Might pick first or last — just check it doesn't crash
+     r == ["z"],
      f"got={r}")
 
 r = P._try_parse_json("no JSON here at all")
@@ -430,7 +433,7 @@ test("critique returns a non-empty string verdict",
      bool(verdict) and isinstance(verdict, str),
      f"got={verdict!r}")
 test("critique verdict is reasonable",
-     "OK" in verdict.upper() or len(verdict) > 0,
+     "Sin veredicto" not in verdict,
      f"got={verdict!r}")
 
 
@@ -567,3 +570,4 @@ else:
     for e in errors:
         print(f"    - {e}")
 print(f"{'=' * 70}")
+sys.exit(1 if failed else 0)

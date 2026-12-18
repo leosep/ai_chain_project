@@ -16,6 +16,7 @@ graficar o auditar.
 """
 
 import json
+import sys
 import time
 from pathlib import Path
 from config import LOG_FILE_PATH
@@ -33,8 +34,13 @@ class TraceLogger:
             "event": event_type,
             **payload,
         }
-        with open(self.log_path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        # default=str: un valor no serializable no debe tumbar la ejecución.
+        line = json.dumps(record, ensure_ascii=False, default=str)
+        try:
+            with open(self.log_path, "a", encoding="utf-8", errors="backslashreplace") as f:
+                f.write(line + "\n")
+        except OSError as e:
+            print(f"Aviso: no se pudo escribir la traza: {e}", file=sys.stderr)
         # También lo mostramos en consola de forma legible para la clase/demo
         print(f"[{event_type}] {self._pretty(payload)}")
 

@@ -8,7 +8,7 @@ oficial de Anthropic para Python (`pip install mcp`). Expone dos tools
 a través del protocolo MCP:
 
   - get_system_info: devuelve hora del sistema y datos del entorno.
-  - mcp_word_count:  cuenta palabras y caracteres de un texto.
+  - word_count:      cuenta palabras y caracteres de un texto.
 
 La idea clave de MCP es que este servidor es un PROCESO INDEPENDIENTE.
 Podría vivir en otra máquina, estar escrito en otro lenguaje, o ser
@@ -30,7 +30,7 @@ import platform
 
 from mcp.server.fastmcp import FastMCP
 
-mcp_server = FastMCP("automation-tools-server")
+mcp_server = FastMCP("automation-tools-server", log_level="WARNING")
 
 
 @mcp_server.tool()

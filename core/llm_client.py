@@ -1,19 +1,34 @@
 import json
-from config import AI_PROVIDER, MODEL_NAME, MAX_TOKENS, TEMPERATURE
+import re
+
+from config import (
+    AI_PROVIDER, ANTHROPIC_API_KEY, MAX_TOKENS, MODEL_NAME, OPENAI_API_KEY, TEMPERATURE,
+)
+
+# Los modelos de razonamiento de OpenAI (o1, o3, gpt-5...) rechazan `temperature`
+# y exigen `max_completion_tokens` en lugar de `max_tokens`.
+_OPENAI_REASONING_MODEL = re.compile(r"^(o\d|gpt-[5-9])")
 
 
 class LLMClient:
     def __init__(self):
         if AI_PROVIDER == "anthropic":
             import anthropic
-            self.client = anthropic.Anthropic()
+            self.client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
             self._provider = "anthropic"
         else:
             from openai import OpenAI
-            self.client = OpenAI()
+            self.client = OpenAI(api_key=OPENAI_API_KEY)
             self._provider = "openai"
 
     def call(self, system: str, messages: list, tools: list | None = None):
+        """Devuelve {text, tool_calls, stop_reason, assistant_content}.
+
+        - Cada tool_call trae {name, input, id}; si el modelo mandó argumentos
+          que no son JSON válido, trae además `input_error`.
+        - `assistant_content` es el turno tal como hay que reenviarlo en la
+          siguiente llamada (None si se puede reconstruir con text + tool_calls).
+        """
         if self._provider == "anthropic":
             return self._call_anthropic(system, messages, tools)
         return self._call_openai(system, messages, tools)
@@ -22,10 +37,10 @@ class LLMClient:
     # Anthropic
     # ------------------------------------------------------------------ #
     def _call_anthropic(self, system: str, messages: list, tools: list | None):
+        # Sin `temperature`: los modelos Claude actuales responden 400 si se envía.
         kwargs = dict(
             model=MODEL_NAME,
             max_tokens=MAX_TOKENS,
-            temperature=TEMPERATURE,
             system=system,
             messages=messages,
         )
@@ -46,6 +61,8 @@ class LLMClient:
             "text": "\n".join(text_parts) if text_parts else None,
             "tool_calls": tool_calls,
             "stop_reason": response.stop_reason,
+            # Incluye los bloques `thinking`, que la API exige devolver intactos.
+            "assistant_content": response.content,
         }
 
     # ------------------------------------------------------------------ #
@@ -70,10 +87,13 @@ class LLMClient:
 
         kwargs = dict(
             model=MODEL_NAME,
-            max_tokens=MAX_TOKENS,
-            temperature=TEMPERATURE,
             messages=openai_messages,
         )
+        if _OPENAI_REASONING_MODEL.match(MODEL_NAME):
+            kwargs["max_completion_tokens"] = MAX_TOKENS
+        else:
+            kwargs["max_tokens"] = MAX_TOKENS
+            kwargs["temperature"] = TEMPERATURE
         if openai_tools:
             kwargs["tools"] = openai_tools
 
@@ -127,23 +147,33 @@ class LLMClient:
 
     @staticmethod
     def _parse_openai_response(response):
+        if not response.choices:
+            raise RuntimeError("OpenAI devolvió una respuesta sin contenido.")
         choice = response.choices[0]
         text = choice.message.content
         tool_calls = []
         if choice.message.tool_calls:
             for tc in choice.message.tool_calls:
-                tool_calls.append({
-                    "name": tc.function.name,
-                    "input": json.loads(tc.function.arguments),
-                    "id": tc.id,
-                })
+                if tc.type != "function":
+                    continue
+                call = {"name": tc.function.name, "input": {}, "id": tc.id}
+                try:
+                    call["input"] = json.loads(tc.function.arguments or "{}")
+                except json.JSONDecodeError as e:
+                    call["input_error"] = f"los argumentos no son JSON válido ({e})"
+                tool_calls.append(call)
         stop_reason_map = {
             "stop": "end_turn",
             "tool_calls": "tool_use",
             "length": "max_tokens",
+            "content_filter": "refusal",
         }
+        stop_reason = stop_reason_map.get(choice.finish_reason, choice.finish_reason)
+        if getattr(choice.message, "refusal", None):
+            stop_reason = "refusal"
         return {
             "text": text,
             "tool_calls": tool_calls,
-            "stop_reason": stop_reason_map.get(choice.finish_reason, choice.finish_reason),
+            "stop_reason": stop_reason,
+            "assistant_content": None,
         }
